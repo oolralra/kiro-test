@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>게시판</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .post {
+            border: 1px solid #ddd;
+            margin: 10px 0;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .comment {
+            background-color: #f9f9f9;
+            margin: 5px 0;
+            padding: 10px;
+            border-left: 3px solid #007bff;
+        }
+        .form-group {
+            margin: 10px 0;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+        }
+        input, textarea {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body>
+    <h1>게시판</h1>
+    
+    <!-- 게시글 작성 폼 -->
+    <div>
+        <h2>새 게시글 작성</h2>
+        <form id="postForm">
+            <div class="form-group">
+                <label for="title">제목:</label>
+                <input type="text" id="title" required>
+            </div>
+            <div class="form-group">
+                <label for="content">내용:</label>
+                <textarea id="content" rows="4" required></textarea>
+            </div>
+            <div class="form-group">
+                <label for="author">작성자:</label>
+                <input type="text" id="author" required>
+            </div>
+            <button type="submit">게시글 작성</button>
+        </form>
+    </div>
+
+    <!-- 게시글 목록 -->
+    <div>
+        <h2>게시글 목록</h2>
+        <button onclick="loadPosts()">새로고침</button>
+        <div id="posts"></div>
+    </div>
+
+    <script>
+        // API 기본 URL (실제 ALB DNS로 변경 필요)
+        const API_BASE_URL = 'http://your-alb-dns-here.ap-northeast-2.elb.amazonaws.com';
+        
+        // 게시글 목록 로드
+        async function loadPosts() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/posts`);
+                const posts = await response.json();
+                
+                const postsDiv = document.getElementById('posts');
+                postsDiv.innerHTML = '';
+                
+                for (const post of posts) {
+                    const postDiv = document.createElement('div');
+                    postDiv.className = 'post';
+                    postDiv.innerHTML = `
+                        <h3>${post.title}</h3>
+                        <p>${post.content}</p>
+                        <small>작성자: ${post.author} | 작성일: ${new Date(post.created_at).toLocaleString()}</small>
+                        <div id="comments-${post.id}"></div>
+                        <div>
+                            <h4>댓글 작성</h4>
+                            <form onsubmit="addComment(event, '${post.id}')">
+                                <textarea placeholder="댓글 내용" required></textarea>
+                                <input type="text" placeholder="작성자" required>
+                                <button type="submit">댓글 작성</button>
+                            </form>
+                        </div>
+                    `;
+                    postsDiv.appendChild(postDiv);
+                    
+                    // 댓글 로드
+                    loadComments(post.id);
+                }
+            } catch (error) {
+                console.error('게시글 로드 실패:', error);
+                alert('게시글을 불러오는데 실패했습니다.');
+            }
+        }
+        
+        // 댓글 목록 로드
+        async function loadComments(postId) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/comments/post/${postId}`);
+                const comments = await response.json();
+                
+                const commentsDiv = document.getElementById(`comments-${postId}`);
+                commentsDiv.innerHTML = '<h4>댓글</h4>';
+                
+                comments.forEach(comment => {
+                    const commentDiv = document.createElement('div');
+                    commentDiv.className = 'comment';
+                    commentDiv.innerHTML = `
+                        <p>${comment.content}</p>
+                        <small>작성자: ${comment.author} | 작성일: ${new Date(comment.created_at).toLocaleString()}</small>
+                    `;
+                    commentsDiv.appendChild(commentDiv);
+                });
+            } catch (error) {
+                console.error('댓글 로드 실패:', error);
+            }
+        }
+        
+        // 게시글 작성
+        document.getElementById('postForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const title = document.getElementById('title').value;
+            const content = document.getElementById('content').value;
+            const author = document.getElementById('author').value;
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/posts`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ title, content, author })
+                });
+                
+                if (response.ok) {
+                    alert('게시글이 작성되었습니다.');
+                    document.getElementById('postForm').reset();
+                    loadPosts();
+                } else {
+                    alert('게시글 작성에 실패했습니다.');
+                }
+            } catch (error) {
+                console.error('게시글 작성 실패:', error);
+                alert('게시글 작성에 실패했습니다.');
+            }
+        });
+        
+        // 댓글 작성
+        async function addComment(event, postId) {
+            event.preventDefault();
+            
+            const form = event.target;
+            const content = form.querySelector('textarea').value;
+            const author = form.querySelector('input[type="text"]').value;
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/comments`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ post_id: postId, content, author })
+                });
+                
+                if (response.ok) {
+                    alert('댓글이 작성되었습니다.');
+                    form.reset();
+                    loadComments(postId);
+                } else {
+                    alert('댓글 작성에 실패했습니다.');
+                }
+            } catch (error) {
+                console.error('댓글 작성 실패:', error);
+                alert('댓글 작성에 실패했습니다.');
+            }
+        }
+        
+        // 페이지 로드 시 게시글 목록 로드
+        window.addEventListener('load', loadPosts);
+    </script>
+</body>
+</html>

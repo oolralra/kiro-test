@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  posts-service:
+    build: ./posts-service
+    ports:
+      - "8001:8000"
+    environment:
+      - AWS_DEFAULT_REGION=ap-northeast-2
+    volumes:
+      - ~/.aws:/root/.aws:ro
+    networks:
+      - board-network
+
+  comments-service:
+    build: ./comments-service
+    ports:
+      - "8002:8000"
+    environment:
+      - AWS_DEFAULT_REGION=ap-northeast-2
+      - POSTS_SERVICE_URL=http://posts-service:8000
+    volumes:
+      - ~/.aws:/root/.aws:ro
+    depends_on:
+      - posts-service
+    networks:
+      - board-network
+
+networks:
+  board-network:
+    driver: bridge
